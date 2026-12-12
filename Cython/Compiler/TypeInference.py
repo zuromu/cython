@@ -566,6 +566,11 @@ def find_spanning_type(type1, type2):
         return py_object_type
     else:
         result_type = PyrexTypes.spanning_type(type1, type2)
+        if result_type.is_float and (type1.is_pyint_type or type2.is_pyint_type):
+            # Coercing a Python int to a C float can change its value, since Python
+            # ints are arbitrary precision.  Keep the variable a Python object
+            # instead (GH-8192).
+            return PyrexTypes.py_object_type
     if result_type in (PyrexTypes.c_double_type, PyrexTypes.c_float_type,
                        Builtin.float_type):
         # Python's float type is just a C double, so it's safe to
