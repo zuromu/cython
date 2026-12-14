@@ -156,6 +156,51 @@ class GetItemExtSequenceSmallInt:
         print("get", x)
 
 
+@cython.cclass
+class GetItemExtSequenceUnsignedLongLong:
+    """
+    The sequence protocol converts the index through ``Py_ssize_t``, which cannot
+    represent the full range of ``unsigned long long``.  The mapping protocol is
+    preferred then, so that the declared index type is used for the conversion.
+
+    >>> s = GetItemExtSequenceUnsignedLongLong()
+    >>> s[2**64 - 1]
+    get 18446744073709551615
+    >>> try:
+    ...     s[-1]
+    ... except OverflowError:
+    ...     print("OverflowError")
+    OverflowError
+    >>> implements_slot(s, 'mp_subscript')
+    True
+    >>> implements_slot(s, 'sq_item')
+    True
+    """
+    def __getitem__(self, x: cython.ulonglong):
+        print("get", x)
+
+
+@cython.cclass
+class SetDelItemExtSequenceUnsignedLongLong:
+    """
+    >>> s = SetDelItemExtSequenceUnsignedLongLong()
+    >>> s[2**64 - 1] = 1
+    set 18446744073709551615
+    >>> del s[2**64 - 1]
+    del 18446744073709551615
+    >>> try:
+    ...     s[-1] = 1
+    ... except OverflowError:
+    ...     print("OverflowError")
+    OverflowError
+    """
+    def __setitem__(self, x: cython.ulonglong, v):
+        print("set", x)
+
+    def __delitem__(self, x: cython.ulonglong):
+        print("del", x)
+
+
 _WARNINGS = """
 155:26: Smaller index type 'int' than 'Py_ssize_t' may get truncated in sequence protocol
 """

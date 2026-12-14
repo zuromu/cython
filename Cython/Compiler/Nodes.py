@@ -3609,10 +3609,15 @@ class DefNode(FuncDefNode):
             # We choose the more generic mapping protocol by default, but prefer the sequence
             # protocol here if the lookup key argument has a C integer type.
             if len(self.args) in (2, 3) and self.args[1].type.is_int:
-                if PyrexTypes.c_py_ssize_t_type.rank > self.args[1].type.rank:
+                index_type = self.args[1].type
+                if PyrexTypes.c_py_ssize_t_type.rank > index_type.rank:
                     warning(self.args[1].pos,
-                        f"Smaller index type '{self.args[1].type}' than 'Py_ssize_t' may get truncated in sequence protocol")
-                entry.signature = TypeSlots.sequence_subscript_signatures[name]
+                        f"Smaller index type '{index_type}' than 'Py_ssize_t' may get truncated in sequence protocol")
+                # The sequence protocol converts the index through Py_ssize_t, so only
+                # prefer it when the index type fits losslessly.  An unsigned type that
+                # is as wide as (or wider than) a C long cannot represent its full range.
+                if index_type.signed or index_type.rank < PyrexTypes.RANK_LONG:
+                    entry.signature = TypeSlots.sequence_subscript_signatures[name]
 
         prefix = env.next_id(env.scope_prefix)
         self.entry.pyfunc_cname = punycodify_name(Naming.pyfunc_prefix + prefix + name)
