@@ -6605,6 +6605,22 @@ class SimpleCallNode(CallNode):
                 self.type = PyrexTypes.error_type
                 self.result_code = "<error>"
                 return
+            # This call does not go through overload resolution (e.g. an explicitly
+            # specialised template function), so the argument count is checked here.
+            max_nargs = len(func_type.args)
+            min_nargs = max_nargs - func_type.optional_arg_count
+            actual_nargs = len(args)
+            if actual_nargs < min_nargs or (not func_type.has_varargs and actual_nargs > max_nargs):
+                if max_nargs == min_nargs and not func_type.has_varargs:
+                    expectation = max_nargs
+                elif actual_nargs < min_nargs:
+                    expectation = f"at least {min_nargs}"
+                else:
+                    expectation = f"at most {max_nargs}"
+                error(self.pos, f"Call with wrong number of arguments (expected {expectation}, got {actual_nargs})")
+                self.type = PyrexTypes.error_type
+                self.result_code = "<error>"
+                return
 
         # Check no. of args
         max_nargs = len(func_type.args)
