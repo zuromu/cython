@@ -673,7 +673,8 @@ def flatten_parallel_assignments(input: list, output: list):
 
     *cascaded_lhs, rhs = input
 
-    if not any([lhs.is_sequence_constructor for lhs in cascaded_lhs]):
+    sequence_targets = [lhs for lhs in cascaded_lhs if lhs.is_sequence_constructor]
+    if not sequence_targets:
         output.append(input)
         return
 
@@ -690,6 +691,28 @@ def flatten_parallel_assignments(input: list, output: list):
     starred_targets: cython.Py_ssize_t
     lhs_size: cython.Py_ssize_t
     rhs_size: cython.Py_ssize_t = len(rhs_args)
+
+    if len(sequence_targets) != 1 or cascaded_lhs[-1] is not sequence_targets[0]:
+        # The targets of a cascade are assigned from left to right.  Flattening
+        # would regroup the unpackings by position and assign a later target
+        # first, so keep the cascade and let the code generation unpack each
+        # target in turn.  Still report the length errors found below.
+        for lhs in sequence_targets:
+            lhs_size = len(lhs.args)
+            starred_targets = 0
+            for expr in lhs.args:
+                starred_targets += bool(expr.is_starred)
+            if starred_targets > 1:
+                error(lhs.pos, "more than 1 starred expression in assignment")
+            elif lhs_size - starred_targets > rhs_size:
+                error(lhs.pos, "need more than %d value%s to unpack"
+                      % (rhs_size, (rhs_size != 1) and 's' or ''))
+            elif not starred_targets and lhs_size < rhs_size:
+                error(lhs.pos, "too many values to unpack (expected %d, got %d)"
+                      % (lhs_size, rhs_size))
+        output.append(input)
+        return
+
     lhs_targets = [[] for _ in range(rhs_size)]
     starred_assignments = []
     complete_assignments = []

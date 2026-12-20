@@ -91,3 +91,37 @@ def test_inferred_variables():
             print(offset)
 
     print(cython.typeof(offset) in ('Python object', 'int object') or cython.typeof(offset))
+
+
+def test_cascaded_assignment_tuple_targets():
+    """
+    The targets of a cascade are assigned in source order, so each target
+    must be unpacked completely before the next one is assigned.
+
+    >>> test_cascaded_assignment_tuple_targets()
+    ([2, 1], (1, 2), ([2, 1], []))
+    """
+    a = [0, 0]
+    a[0], a[1] = a[1], a[0] = 1, 2
+
+    b = [0, 0]
+    b[0], b[1] = b = 1, 2
+
+    c = [0, 0]
+    c[0], c[1] = c[1], c[0], *rest = 1, 2
+    return a, b, (c, rest)
+
+
+def test_cascaded_assignment_tuple_targets_evaluate_rhs_once():
+    """
+    >>> test_cascaded_assignment_tuple_targets_evaluate_rhs_once()
+    ([1, 2], [2, 1])
+    """
+    calls = []
+    def value(x):
+        calls.append(x)
+        return x
+
+    a = [0, 0]
+    a[0], a[1] = a[1], a[0] = value(1), value(2)
+    return calls, a

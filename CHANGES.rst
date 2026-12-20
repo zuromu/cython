@@ -53,6 +53,10 @@ Bugs fixed
 * Some concurrency and cleanup issues were resolved for the compilation cache.
   Patch by Vyas Ramasubramani.  (Github issue :issue:`8108`)
 
+* Cascaded assignments with more than one sequence unpacking target, e.g.
+  ``a[0], a[1] = a[1], a[0] = 1, 2``, assigned the targets in the wrong order.
+  (Github issue :issue:`8141`)
+
 Other changes
 -------------
 
