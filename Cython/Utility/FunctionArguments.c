@@ -776,6 +776,7 @@ static int __Pyx_MergeKeywords(PyObject *kwdict, PyObject *source_mapping); /*pr
 
 //////////////////// MergeKeywords ////////////////////
 //@requires: RaiseDoubleKeywords
+//@requires: RaiseMappingExpected
 //@requires: Optimize.c::dict_iter
 //@requires: ObjectHandling.c::OwnedDictNext
 //@requires: Synchronization.c::CriticalSections
@@ -848,29 +849,28 @@ static int __Pyx_MergeKeywords_any(PyObject *kwdict, PyObject *source_mapping) {
     int source_is_dict, result;
     Py_ssize_t orig_length, ppos = 0;
 
-    iter = __Pyx_dict_iterator(source_mapping, 0, PYIDENT("items"), &orig_length, &source_is_dict);
+    // Use the mapping protocol (keys() + __getitem__), as CPython does for "**kwargs".
+    // Iterating items() would visit a key more than once for mappings that allow it,
+    // e.g. "multidict.MultiDict", and would accept non-mapping pair iterables.
+    iter = __Pyx_dict_iterator(source_mapping, 0, PYIDENT("keys"), &orig_length, &source_is_dict);
     if (unlikely(!iter)) {
-        // slow fallback: try converting to dict, then iterate
-        PyObject *args;
         if (unlikely(!PyErr_ExceptionMatches(PyExc_AttributeError))) goto bad;
         PyErr_Clear();
-        args = PyTuple_Pack(1, source_mapping);
-        if (likely(args)) {
-            PyObject *fallback = PyObject_Call((PyObject*)&PyDict_Type, args, NULL);
-            Py_DECREF(args);
-            if (likely(fallback)) {
-                result = __Pyx_MergeKeywords_dict(kwdict, fallback);
-                Py_DECREF(fallback);
-                return result;
-            }
-        }
+        __Pyx_RaiseMappingExpectedError(source_mapping);
         goto bad;
     }
 
     while (1) {
-        result = __Pyx_dict_iter_next(iter, orig_length, &ppos, &key, &value, NULL, source_is_dict);
+        result = __Pyx_dict_iter_next(iter, orig_length, &ppos, &key, NULL, NULL, source_is_dict);
         if (unlikely(result < 0)) goto bad;
         if (!result) break;
+
+        value = PyObject_GetItem(source_mapping, key);
+        if (unlikely(!value)) {
+            Py_DECREF(key);
+            key = NULL;
+            goto bad;
+        }
 
     #if PY_VERSION_HEX >= 0x030d0000 && !CYTHON_COMPILING_IN_LIMITED_API
         {

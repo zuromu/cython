@@ -7851,6 +7851,8 @@ class MergedDictNode(ExprNode):
         code.mark_pos(self.pos)
         self.allocate_temp_result(code)
 
+        helpers = set()
+
         args = iter(self.keyword_args)
         item = next(args)
         item.generate_evaluation_code(code)
@@ -7888,18 +7890,29 @@ class MergedDictNode(ExprNode):
 
         if not item.type.is_pydict_type:
             code.putln('} else {')
-            code.globalstate.use_utility_code(UtilityCode.load_cached(
-                "PyObjectCallOneArg", "ObjectHandling.c"))
-            code.putln("%s = __Pyx_PyObject_CallOneArg((PyObject*)&PyDict_Type, %s); %s" % (
-                self.result(),
-                item.py_result(),
-                code.error_goto_if_null(self.result(), self.pos)))
-            self.generate_gotref(code)
+            if self.reject_duplicates:
+                # Use the mapping protocol, like CPython: "dict(iterable)" would
+                # also accept a non-mapping iterable of key/value pairs.
+                code.putln("%s = PyDict_New(); %s" % (
+                    self.result(),
+                    code.error_goto_if_null(self.result(), self.pos)))
+                self.generate_gotref(code)
+                helpers.add("MergeKeywords")
+                code.put_error_if_neg(item.pos, "__Pyx_MergeKeywords(%s, %s)" % (
+                    self.result(), item.py_result()))
+            else:
+                # Dict displays keep accepting iterables of key/value pairs.
+                code.globalstate.use_utility_code(UtilityCode.load_cached(
+                    "PyObjectCallOneArg", "ObjectHandling.c"))
+                code.putln("%s = __Pyx_PyObject_CallOneArg((PyObject*)&PyDict_Type, %s); %s" % (
+                    self.result(),
+                    item.py_result(),
+                    code.error_goto_if_null(self.result(), self.pos)))
+                self.generate_gotref(code)
             item.generate_disposal_code(code)
             code.putln('}')
         item.free_temps(code)
 
-        helpers = set()
         for item in args:
             if item.is_dict_literal:
                 # inline update instead of creating an intermediate dict
